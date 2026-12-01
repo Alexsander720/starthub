@@ -104,7 +104,7 @@ if ($AutoStart) {
     $WshShell = New-Object -ComObject WScript.Shell
     $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
     $Shortcut.TargetPath = if (Test-Path $VenvPythonW) { $VenvPythonW } else { $VenvPython }
-    $Shortcut.Arguments = "-m starthub"
+    $Shortcut.Arguments = "-m starthub --silent"
     $Shortcut.WorkingDirectory = $RepoRoot
     $Shortcut.Description = "StartHub — Windows 11 & Start11 Acrylic Side Panels"
     $Shortcut.Save()

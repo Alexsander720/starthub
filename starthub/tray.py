@@ -134,6 +134,15 @@ class StartHubTray:
             pass
         self._on_quit()
 
+    def notify(self, title: str, message: str) -> None:
+        """Show a system tray balloon/toast notification. No-op when tray is not running or notify unsupported."""
+        if self._icon is None:
+            return
+        try:
+            self._icon.notify(message, title)
+        except Exception:
+            pass
+
     def stop(self) -> None:
         if self._icon is not None:
             try:

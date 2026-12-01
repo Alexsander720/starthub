@@ -51,6 +51,7 @@ from .surface import (
     CREATE_NO_WINDOW,
     FontBank,
     GlobalHotkey,
+    InstanceWakeEvent,
     IS_WINDOWS,
     LayeredSurface,
     apply_panel_blur,
@@ -89,15 +90,19 @@ class StartHubApp:
         demo: bool = False,
         preview: bool = False,
         open_settings_on_start: bool = False,
+        is_first_run: bool = False,
         overrides: Optional[Dict[str, Any]] = None,
+        silent: bool = False,
     ):
         enable_dpi_awareness()
         self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
         self.demo = demo
         self.preview_mode = preview
+        self._silent = silent
         self._overrides = overrides or {}
         self._paused = False
         self._manual_hud_visible = False
+        self._wake_event = InstanceWakeEvent()
 
         self.config = load_config(self.config_path, demo=self.demo, overrides=self._overrides)
         self.i18n = I18n(self.config["language"])
@@ -275,6 +280,10 @@ class StartHubApp:
         )
         self.tray.start()
 
+        # Watch for a second-instance wake signal (double-click on StartHub.exe while already running)
+        if not self.preview_mode:
+            self._wake_event.create_and_watch(lambda: self._enqueue_ui(self.open_settings_window))
+
         # Pre-render initial frame before showing
         self._render_all()
         self._dirty = False
@@ -295,6 +304,11 @@ class StartHubApp:
             self._prime_center_probe()
         if open_settings_on_start:
             self.root.after(150, self.open_settings_window)
+        if not self._silent and not self.preview_mode:
+            if is_first_run:
+                self.root.after(800, self._show_first_run_notification)
+            elif not open_settings_on_start:
+                self.root.after(800, self._show_started_notification)
         self.root.after(40, self._tick)
 
     def _apply_window_settings_from_config(self) -> None:
@@ -375,11 +389,21 @@ class StartHubApp:
         if self._settings_win is not None and self._settings_win.win.winfo_exists():
             self._settings_win.win.deiconify()
             self._settings_win.win.lift()
+            self._settings_win.win.focus_force()
             return
         self._settings_win = SettingsWindow(
             self.root,
             config_path=self.config_path,
             on_apply=self._reload_config,
+        )
+
+    def _show_first_run_notification(self) -> None:
+        self.tray.notify("StartHub", self.i18n.t("first_run.tray_message"))
+
+    def _show_started_notification(self) -> None:
+        self.tray.notify(
+            self.i18n.t("tray.started_title"),
+            self.i18n.t("tray.started_message", hotkey=self.hotkey_spec),
         )
 
     def _open_add_task_dialog(self) -> None:
@@ -585,6 +609,7 @@ class StartHubApp:
         if event.widget == self.root:
             if self._hotkey_listener is not None:
                 self._hotkey_listener.stop()
+            self._wake_event.close()
             self.hub.stop()
             self.tray.stop()
             if self._center_registry_watch:

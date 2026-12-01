@@ -2,6 +2,15 @@
 
 All notable changes to StartHub are documented in this file.
 
+## [0.1.2] - 2026-12-01
+
+### Fixed
+- **Silent first-run UX (`u/hakuna_49` report):** On first launch (no `config.json`), the Settings window now opens automatically so new users immediately see the GUI and can choose trigger mode, enable widgets, or try Demo Mode — no more "nothing happened" mystery.
+- **First-run tray balloon notification:** A friendly system tray notification is shown on first launch, explaining that StartHub is in the tray and how to open wings or access settings.
+- **Second-instance double-click:** Double-clicking `StartHub.exe` while it is already running now brings the Settings window to the front via a named Windows event (`Local\StartHub_ShowSettings_Event`) and displays a localized info dialog explaining where the tray icon lives and how to open panels (skipped with `--silent`).
+- **Silent autostart (`--silent`):** Added `--silent` CLI flag (used by `install.ps1 -AutoStart`) to suppress startup notifications, first-run auto-settings, and repeat-launch dialogs on Windows login; regular launches show a tray notification when running in the background.
+- **Settings window focus restore:** `open_settings_window()` now calls `focus_force()` when the Settings window is already open but minimized or behind other windows.
+
 ## [0.1.1] - 2026-11-26
 
 ### Fixed

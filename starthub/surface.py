@@ -84,6 +84,83 @@ class SingleInstanceGuard:
             self._handle = None
 
 
+class InstanceWakeEvent:
+    """Named Windows event: signals a running StartHub instance to show its Settings window.
+
+    Second-instance flow:
+      1. `SingleInstanceGuard.acquire()` returns False → mutex already owned.
+      2. Call `InstanceWakeEvent.signal_running_instance()` to SetEvent on the named event.
+      3. The primary instance's watcher thread fires `callback` (opens Settings window).
+    """
+
+    EVENT_NAME = "Local\\StartHub_ShowSettings_Event"
+    # EVENT_MODIFY_STATE access right (required by OpenEventW to call SetEvent)
+    _EVENT_MODIFY_STATE = 0x0002
+    # WaitForSingleObject return values
+    _WAIT_OBJECT_0 = 0x00000000
+    _WAIT_TIMEOUT = 0x00000102
+    _WAIT_FAILED = 0xFFFFFFFF
+
+    def __init__(self):
+        self._handle: Optional[int] = None
+        self._alive: bool = False
+
+    def create_and_watch(self, callback: Callable[[], None]) -> bool:
+        """Create the named wake event and start a daemon thread watching for signals."""
+        if not IS_WINDOWS:
+            return False
+        try:
+            k32 = ctypes.windll.kernel32
+            # auto-reset=True, initial-state=False
+            handle = k32.CreateEventW(None, False, False, self.EVENT_NAME)
+            if not handle:
+                return False
+            self._handle = int(handle)
+            self._alive = True
+
+            def _watcher() -> None:
+                while self._alive:
+                    result = k32.WaitForSingleObject(handle, 500)
+                    if result == self._WAIT_OBJECT_0:
+                        try:
+                            callback()
+                        except Exception:
+                            pass
+                    elif result == self._WAIT_FAILED:
+                        break
+
+            threading.Thread(target=_watcher, name="starthub-wake-watch", daemon=True).start()
+            return True
+        except Exception:
+            return False
+
+    @classmethod
+    def signal_running_instance(cls) -> bool:
+        """Signal the wake event from a second StartHub.exe instance. No-op on non-Windows."""
+        if not IS_WINDOWS:
+            return False
+        try:
+            k32 = ctypes.windll.kernel32
+            handle = k32.OpenEventW(cls._EVENT_MODIFY_STATE, False, cls.EVENT_NAME)
+            if not handle:
+                return False
+            try:
+                return bool(k32.SetEvent(handle))
+            finally:
+                k32.CloseHandle(handle)
+        except Exception:
+            return False
+
+    def close(self) -> None:
+        self._alive = False
+        if self._handle and IS_WINDOWS:
+            try:
+                ctypes.windll.kernel32.CloseHandle(self._handle)
+            except Exception:
+                pass
+            self._handle = None
+
+
 def build_interactive_respawn_cmd(
     argv: Optional[List[str]] = None,
     *,
